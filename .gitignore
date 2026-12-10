@@ -1,0 +1,55 @@
+# =========================================================
+# Hero_old — STM32F407 工程
+# 工具链: STM32CubeMX + Makefile + arm-none-eabi-gcc
+# =========================================================
+
+# ---- 编译输出目录 ----
+build/
+Debug/
+Release/
+
+# ---- 编译器中间产物 ----
+*.o
+*.d
+*.su
+*.lst
+*.map
+*.elf
+*.bin
+*.hex
+*.axf
+*.crf
+*.dep
+*.lnp
+*.iex
+
+# ---- Keil / MDK 生成物（以后若改用 Keil 也适用）----
+Objects/
+Listings/
+*.uvguix.*
+*.uvoptx
+*.scvd
+JLinkLog.txt
+JLinkSettings.ini
+
+# ---- VSCode：保留团队共享配置，忽略机器相关的 ----
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/c_cpp_properties.json
+!.vscode/extensions.json
+
+# ---- 编辑器 / 系统垃圾 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+*.bak
+*.tmp
+
+# ---- 归档压缩包 ----
+*.zip
+*.7z
+*.rar

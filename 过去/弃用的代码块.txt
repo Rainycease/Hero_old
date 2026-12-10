@@ -1,0 +1,82 @@
+case 1://跟随状态
+        {
+            /*
+            if(case_changed) yaw_target = data_ins.yaw_total;
+
+            float yaw_dt = yaw_target - data_ins.yaw_total;
+            if(yaw_dt <= 2 && yaw_dt >= -2) yaw_dt = 0;
+            speed_yaw_hold = yaw_dt * 30;
+            if(speed_yaw_hold >= 500) speed_yaw_hold = 500;
+            if(speed_yaw_hold <= -500) speed_yaw_hold = -500;
+
+            speed_yaw = 0 + speed_yaw_hold;
+            */
+
+
+case 1://跟随状态
+        {
+            // 外环：角度(°) → 目标转速(rpm)
+            // 反馈 data_ins.yaw 与目标 angle_yaw 都是 ±180°，单位一致
+            // max=360：让误差走最短路径（目标179°、实际-179°时误差是2°而不是358°）
+
+
+            
+static void ECU(int vel_actual[2]){
+    int vel_last[2] = 0xff;
+    vel_last = vel_actual[0];
+    vel_actual[0] = data_rc.speed_x;
+}
+
+
+static void Rpm_Calc(int16_t speed_x , int16_t speed_y , int16_t speed_yaw , float rpm[4]){
+
+    float d_ecd = (float)(ecd_zero - data_motor.Yaw_motor_measure[0].ecd);
+    if(d_ecd >=  4096.0f) d_ecd -= 8192.0f;
+    if(d_ecd <  -4096.0f) d_ecd += 8192.0f;
+    //是否取负，看电机安装方向，希望是从上往下看顺时针ecd增加。层架反而错了，正确的是ecd减少，结算才正确。
+    float d_rad = d_ecd * (6.2831853f / 8192.0f); 
+
+    float vx_body = (float)speed_x * cosf(d_rad) - (float)speed_y * sinf(d_rad);
+    float vy_body = (float)speed_x * sinf(d_rad) + (float)speed_y * cosf(d_rad);
+
+    float vmax = 0.0f;
+    float RPM_Free = DJ_RPM_MAX - fabsf(speed_yaw);
+    if (RPM_Free < 0.0f) RPM_Free = 0.0f;
+    
+    rpm[0] = (vx_body + vy_body);//电机2，3反向安装
+    rpm[1] = -(vx_body - vy_body);
+    rpm[2] = -(vx_body + vy_body);
+    rpm[3] = (vx_body - vy_body);
+    for (int i=0; i<4; i++){
+        float absvel = fabsf(rpm[i]);
+        if(absvel > vmax) vmax = absvel;
+    }
+    float k = (vmax > RPM_Free) ? (RPM_Free / vmax) : 1.0f;
+    for (int i=0; i<4; i++){
+        rpm[i] *= k;
+    }
+    rpm[0] += (speed_yaw);
+    rpm[1] += -(-speed_yaw);
+    rpm[2] += -(-speed_yaw);
+    rpm[3] += (speed_yaw);
+}
+//上面是新版本，x轴正向为云台正向，有机会调车再启用
+
+
+//x为纵向，y为横向
+//下面是旧版本，摇杆前推x轴锁定底盘正向，稳定
+// static void Rpm_Calc(int16_t speed_x , int16_t speed_y , int16_t speed_yaw , int16_t rpm[4]){
+//     float vmax = 0.0f;
+//     rpm[0] = speed_x + speed_y + speed_yaw;
+//     rpm[1] = - (speed_x - speed_y - speed_yaw);
+//     rpm[2] = - (speed_x + speed_y - speed_yaw);
+//     rpm[3] = speed_x - speed_y + speed_yaw;
+//     for (int i=0; i<4; i++){
+//         float absvel = fabsf(rpm[i]);
+//         if(absvel > vmax) vmax = absvel;
+//     }
+//     float k = (vmax > DJ_RPM_MAX) ? (DJ_RPM_MAX / vmax) : 1.0f;
+//     for (int i=0; i<4; i++){
+//         rpm[i] *= k;
+//     }
+// }

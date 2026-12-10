@@ -1,0 +1,28 @@
+#ifndef CHASSIS_H
+#define CHASSIS_H
+
+#define ecd_zero 60
+
+#define follow_feedforward 3300.0f // rpm
+
+#define PID_Vel_KP 10.0f
+#define PID_Vel_KI 0.5f
+#define PID_Vel_KD 0.0f
+#define PID_Vel_I_MAX 3000.0f
+#define PID_Vel_OUT_MAX 16384.0f
+
+#include "main.h"
+#include "remote_control.h"
+#include "motor.h"
+#include "INS.h"
+#include "c2c.h"
+#include "referee.h"
+#include "UART_miniPC.h"
+#include "Data.h"
+#include "PID.h"
+
+#include <math.h>
+
+void Chassis_Task();
+
+#endif
