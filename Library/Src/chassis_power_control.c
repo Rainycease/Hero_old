@@ -3,6 +3,10 @@ extern data_motor_t data_motor;
 extern data_referee_t data_referee;
 extern pid_type_def chassis_pid_buffer;
 
+float initial_power[4]; 
+float initial_power_total = 0;
+float scaled_power[4];
+
 void chassis_power_control(int16_t motor_I[])
 {
     int battery_power_limit = 40;
@@ -11,9 +15,9 @@ void chassis_power_control(int16_t motor_I[])
 
     float power_max = 0; // 底盘最大功率
     float battery_power = 0; // 计划取用的电池功率
-    float initial_power[4]; 
-    float initial_power_total = 0;
-    float scaled_power[4];
+    initia230l_power[4]; 
+    initial_power_total = 0;
+    scaled_power[4];
 
     float toque_coefficient = 1.99688994e-6f; // (20/16384)*0.3*(187/3591)/9.55
     float a = 1.23e-07; // k1
@@ -32,7 +36,7 @@ void chassis_power_control(int16_t motor_I[])
 								k2 * data_motor.Chassis_motor_measure[i].speed_rpm * data_motor.Chassis_motor_measure[i].speed_rpm +
 								a * motor_I[i] * motor_I[i] + constant;
 
-		if (initial_power < 0) // negative power not included (transitory)
+		if (initial_power[i] < 0) // negative power not included (transitory)
 			continue;
 		initial_power_total += initial_power[i];
 	}
@@ -42,7 +46,7 @@ void chassis_power_control(int16_t motor_I[])
 		float power_scale = power_max / initial_power_total;
 		for (uint8_t i = 0; i < 4; i++)
 		{
-			scaled_power[i] *= power_scale; // get scaled power
+			scaled_power[i] = initial_power[i] * power_scale; // get scaled power
 			if (scaled_power[i] < 0)
 			{
 				continue;

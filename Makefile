@@ -62,6 +62,7 @@ Library/Src/referee.c \
 Library/Src/remote_control.c \
 Library/Src/UART_miniPC.c \
 Library/Src/VQF_filter.c \
+Library/Src/chassis_power_control.c \
 Bsp/Src/bsp_can.c \
 Bsp/Src/bsp_uart.c \
 App/Src/Ammo.c \

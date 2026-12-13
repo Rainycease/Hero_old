@@ -8,6 +8,10 @@ extern data_g2c_chassis_t data_g2c_chassis;
 extern data_c2g_gimbal_t data_c2g_gimbal;
 extern data_referee_t data_referee;
 
+extern float initial_power[4]; 
+extern float initial_power_total;
+extern float scaled_power[4];
+
 pid_type_def chassis_pid_vel[4];
 pid_type_def chassis_pid_follow;
 pid_type_def chassis_pid_buffer;
@@ -100,8 +104,8 @@ void Chassis_Task()
     {
         vel_x[1] = vel_x[0];
         vel_y[1] = vel_y[0];
-        vel_x[0] = data_rc.speed_x;
-        vel_y[0] = data_rc.speed_y;
+        vel_x[0] = data_rc.speed_x*50;
+        vel_y[0] = data_rc.speed_y*50;
 
         if(abs(vel_x[0] - vel_x[1])>75){
             if(vel_x[0] > vel_x[1]) vel_x[0] = vel_x[1]+75;
