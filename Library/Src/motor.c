@@ -117,6 +117,9 @@ void DJ_124_ctrl(CAN_HandleTypeDef* hcan , uint16_t motor_id , int16_t motor1 , 
    {
      motor_I[i] = PID_Calc(&pid_vel[i] , motor_measure[i].speed_rpm , motor_ctrl_vel[i] , 0);
    }
+
+   chassis_power_control(motor_I);
+   
    DJ_124_ctrl(hcan , motor_id , motor_I[0] , motor_I[1] , motor_I[2] , motor_I[3]);
  }
 

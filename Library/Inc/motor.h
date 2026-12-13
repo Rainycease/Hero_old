@@ -1,6 +1,7 @@
 #ifndef MOTOR_H
 #define MOTOR_H
 #include "main.h"
+#include "chassis_power_control.h"
 #include "PID.h"
 /*电机控制ID*/
 #define Chassis_CtrlID 0x200
