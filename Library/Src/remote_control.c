@@ -92,8 +92,8 @@ static void sbus_to_rc(volatile const uint8_t *sbus_buf, RC_ctrl_t *rc_ctrl)
 void rc_read_data(data_rc_t *data_rc)
 {
     data_rc->RC_ctrl = &rc_ctrl;
-    data_rc->speed_x = data_rc->RC_ctrl->rc.ch[1] / 6.6;
-    data_rc->speed_y = data_rc->RC_ctrl->rc.ch[0] / 6.6;
+    data_rc->speed_y = data_rc->RC_ctrl->rc.ch[1] / 6.6;
+    data_rc->speed_x = data_rc->RC_ctrl->rc.ch[0] / 6.6;
     data_rc->speed_yaw = data_rc->RC_ctrl->rc.ch[2] / 6.6;
     data_rc->angle_pitch += (data_rc->RC_ctrl->rc.ch[3] / 330.0);
     data_rc->angle_yaw -= (data_rc->RC_ctrl->rc.ch[2] / 330.0);

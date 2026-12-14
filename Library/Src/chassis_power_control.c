@@ -15,7 +15,7 @@ void chassis_power_control(int16_t motor_I[])
 
     float power_max = 0; // 底盘最大功率
     float battery_power = 0; // 计划取用的电池功率
-    initia230l_power[4]; 
+    initial_power[4]; 
     initial_power_total = 0;
     scaled_power[4];
 
