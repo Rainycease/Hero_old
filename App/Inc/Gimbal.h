@@ -24,5 +24,6 @@
 #include "PID.h"
 
 void Gimbal_Task(void);
+void Init();
 
 #endif

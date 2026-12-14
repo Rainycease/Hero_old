@@ -13,8 +13,7 @@ pid_type_def yaw_pid_pos[4];
 
 void Gimbal_Task()
 {
-    PID_init(&yaw_pid_vel[0],PID_Vel_KP,PID_Vel_KI,PID_Vel_KD,PID_Vel_I_MAX,PID_Vel_OUT_MAX);
-    PID_init(&yaw_pid_pos[0],PID_Pos_KP,PID_Pos_KI,PID_Pos_KD,PID_Pos_I_MAX,PID_Pos_OUT_MAX);
+    Init();
 
     while(1)
     {   
@@ -28,8 +27,6 @@ void Gimbal_Task()
         case 1://跟随状态
         {
             float yaw_vel_target = PID_Calc(&yaw_pid_pos[0],data_ins.yaw, data_rc.angle_yaw, 360);
-
-            // float yaw_vel_target = (data_rc.speed_yaw)*300/1500;
 
             int16_t yaw_voltage = (int16_t)PID_Calc(&yaw_pid_vel[0],data_motor.Yaw_motor_measure[0].speed_rpm,yaw_vel_target, 0);
 
@@ -55,3 +52,8 @@ void Gimbal_Task()
     }
 }
 
+static void Init(void)
+{
+    PID_init(&yaw_pid_vel[0],PID_Vel_KP,PID_Vel_KI,PID_Vel_KD,PID_Vel_I_MAX,PID_Vel_OUT_MAX);
+    PID_init(&yaw_pid_pos[0],PID_Pos_KP,PID_Pos_KI,PID_Pos_KD,PID_Pos_I_MAX,PID_Pos_OUT_MAX);
+}
