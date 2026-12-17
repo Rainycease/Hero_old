@@ -90,7 +90,57 @@ static void simulate(int mixed, float bias, int end_ms) {
     assert(off == 0 && wr_dot(out, out) == 0 && wr_dot(x.iz, x.iz) == 0);
 }
 
+/* 固定种子，复查原混控符号、投影正交性和整数指令限额。 */
+static unsigned int seed = 999U;
+static float sample(void) {
+    seed = 1664525U * seed + 1013904223U;
+    return (float)(seed >> 8) * (1.0f / 16777216.0f);
+}
+
+static void check_invariants(void) {
+    WheelPI state = {0};
+    float w[4], m[4], out[4], zero[4] = {0};
+    for (int n = 0; n < 10000; ++n) {
+        float x = 2 * sample() - 1;
+        float y = 2 * sample() - 1;
+        float z = 2 * sample() - 1;
+        int ecd = (int)(8192 * sample());
+        float a = wr_mix(x, y, z, 60, ecd, m);
+        float v = (60 - ecd) * (6.2831853f / 8192.0f);
+        float vx = x * cosf(v) - y * sinf(v);
+        float vy = x * sinf(v) + y * cosf(v);
+        assert(fabsf(m[0] - (vx + vy + z)) < 2e-5f);
+        assert(fabsf(m[1] - (-vx + vy + z)) < 2e-5f);
+        assert(fabsf(m[2] - (-vx - vy + z)) < 2e-5f);
+        assert(fabsf(m[3] - (vx - vy + z)) < 2e-5f);
+        for (int j = 0; j < 4; ++j) w[j] = 10000 * sample() - 5000;
+        float cap = 35 + 5 * sample();
+        float idle = wr_watts(w, zero);
+        int mode = wr_step(&state, &k, m, w, a, cap, 0.005f, 1, out);
+        assert(mode != 0);
+        assert(wr_watts(w, out) <= idle + a * (cap - idle) + 0.0001f);
+        assert(fabsf(wr_dot(state.iz, state.prev)) < 0.01f);
+        for (int j = 0; j < 4; ++j)
+            assert(fabsf(out[j]) <= 16000 && truncf(out[j]) == out[j]);
+    }
+
+    /* 同一方向的不同速度不应充积分。 */
+    float a = wr_mix(0, 1, 0, 60, 60, m);
+    wr_off(&state, out);
+    for (int j = 0; j < 2000; ++j) {
+        float speed = (j % 2 == 0) ? 700 : 2000;
+        for (int i = 0; i < 4; ++i) w[i] = speed * m[i];
+        int mode = wr_step(&state, &k, m, w, a, 40, 0.005f, 1, out);
+        assert(mode == 1 && state.error_norm == 0 && wr_dot(state.iz, state.iz) == 0);
+    }
+    wr_step(&state, &k, m, w, a, 40, 0.005f, 0, out);
+    assert(wr_dot(out, out) == 0);
+    wr_step(&state, &k, m, zero, a, 10, 0.005f, 1, out);
+    assert(wr_dot(out, out) == 0);
+}
+
 int main(void) {
+    check_invariants();
     check_mix();
     check_saturation();
     puts("time   model      buffer     error      wheel 0");
