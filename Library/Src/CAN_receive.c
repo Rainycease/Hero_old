@@ -14,7 +14,9 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
     CAN_RxHeaderTypeDef rx_header;
     uint8_t rx_data[8];
 
-    HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data);
+    if (HAL_CAN_GetRxMessage(hcan, CAN_RX_FIFO0, &rx_header, rx_data) != HAL_OK ||
+        rx_header.IDE != CAN_ID_STD || rx_header.RTR != CAN_RTR_DATA ||
+        rx_header.DLC != 8U) return;
     if(hcan == &hcan1)
     {
         switch (rx_header.StdId)

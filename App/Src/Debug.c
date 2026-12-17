@@ -1,12 +1,6 @@
 #include "Debug.h"
 #include "cmsis_os.h"
-#include "motor.h"
-#include "PID.h"
-#include "Data.h"
-
-extern data_motor_t data_motor;
-extern data_rc_t    data_rc;
-extern pid_type_def chassis_pid_vel[4];
+#include "chassis_power_control.h"
 
 UART_HandleTypeDef huart2;
 static DMA_HandleTypeDef hdma_usart2_tx;
@@ -102,15 +96,15 @@ static void Debug_Task(void const *argument)
     {
         if (!dbg_busy)
         {
-            /* 通道映射：改这里即可，通道数要和 DEBUG_CH_NUM 一致 */
-            dbg_frame.ch[0] = chassis_pid_vel[0].set;                                   /* M1 目标转速 */
-            dbg_frame.ch[1] = chassis_pid_vel[0].fdb;                                   /* M1 实际转速 */
-            dbg_frame.ch[2] = chassis_pid_vel[0].out;                                   /* M1 PID 输出 */
-            dbg_frame.ch[3] = (float)data_motor.Chassis_motor_measure[0].given_current; /* M1 实际电流 */
-            dbg_frame.ch[4] = (float)data_motor.Chassis_motor_measure[1].speed_rpm;     /* M2 实际转速 */
-            dbg_frame.ch[5] = (float)data_motor.Chassis_motor_measure[2].speed_rpm;     /* M3 实际转速 */
-            dbg_frame.ch[6] = (float)data_motor.Chassis_motor_measure[3].speed_rpm;     /* M4 实际转速 */
-            dbg_frame.ch[7] = (float)data_rc.speed_x;                                   /* 摇杆纵向目标 */
+            /* VOFA+，保留八通道 JustFloat 帧 */
+            dbg_frame.ch[0] = chassis_telemetry.relation_error_rpm;
+            dbg_frame.ch[1] = chassis_telemetry.integral_norm;
+            dbg_frame.ch[2] = chassis_telemetry.budget_w;
+            dbg_frame.ch[3] = chassis_telemetry.model_w;
+            dbg_frame.ch[4] = chassis_telemetry.energy_j;
+            dbg_frame.ch[5] = chassis_telemetry.drive_cmd;
+            dbg_frame.ch[6] = chassis_telemetry.correction_scale;
+            dbg_frame.ch[7] = chassis_telemetry.power_goal_w;
 
             if (HAL_UART_Transmit_DMA(&huart2, (uint8_t *)&dbg_frame, sizeof(dbg_frame)) == HAL_OK)
             {

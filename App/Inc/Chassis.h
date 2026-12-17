@@ -1,40 +1,17 @@
 #ifndef CHASSIS_H
 #define CHASSIS_H
 
-#define ecd_zero 60
-#define follow_feedforward 3300.0f
+/* 0x205 编码器与云台前向对齐，遥控器 X 横向、Y 纵向。 */
+#define CHASSIS_ECD_ZERO          60
+#define CHASSIS_FOLLOW_DEAD_ECD   12
+#define CHASSIS_RC_DEAD           2.0f
+#define CHASSIS_XY_SLEW           3.0f   /* 归一化单位/s */
+#define CHASSIS_FOLLOW_KP         0.0006f
+#define CHASSIS_FOLLOW_MAX        0.30f
+#define CHASSIS_FOLLOW_FF         0.66f
+#define CHASSIS_SPIN              0.50f  /* 有符号的混控权重 */
+#define CHASSIS_MOTOR_TIMEOUT_MS  50U
 
-#define PID_Vel_KP 10.0f
-#define PID_Vel_KI 0.5f
-#define PID_Vel_KD 0.0f
-#define PID_Vel_I_MAX 3000.0f
-#define PID_Vel_OUT_MAX 16384.0f
-
-#define PID_Follow_KP 3.0f
-#define PID_Follow_KI 10.0f
-#define PID_Follow_KD 0.0f
-#define PID_Follow_I_MAX 0.0f
-#define PID_Follow_OUT_MAX 1500.0f
-
-#define PID_Buffer_KP 1.0f
-#define PID_Buffer_KI 0.1f
-#define PID_Buffer_KD 0.0f
-#define PID_Buffer_I_MAX 10.0f
-#define PID_Buffer_OUT_MAX 0.0f
-
-#include "main.h"
-#include "remote_control.h"
-#include "motor.h"
-#include "INS.h"
-#include "c2c.h"
-#include "referee.h"
-#include "UART_miniPC.h"
-#include "Data.h"
-#include "PID.h"
-
-#include <math.h>
-
-void Chassis_Task();
-void Init();
+void Chassis_Task(void const *argument);
 
 #endif

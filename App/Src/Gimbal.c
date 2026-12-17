@@ -11,6 +11,8 @@ extern data_referee_t data_referee;
 pid_type_def yaw_pid_vel[4];
 pid_type_def yaw_pid_pos[4];
 
+static void Init(void);
+
 void Gimbal_Task()
 {
     Init();

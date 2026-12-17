@@ -31,21 +31,14 @@ float uint_to_float(int x_int , float x_min , float x_max , int bits)
   */
 void canx_send_data(CAN_HandleTypeDef *hcan, uint16_t id, uint8_t *data, uint32_t len)
 {	
-	CAN_TxHeaderTypeDef	tx_header;
-	
-	tx_header.StdId = id;
-	tx_header.ExtId = 0;
-	tx_header.IDE   = 0;
-	tx_header.RTR   = 0;
-	tx_header.DLC   = len;
-	if(HAL_CAN_AddTxMessage(hcan, &tx_header, data, (uint32_t*)CAN_TX_MAILBOX0) != HAL_OK) 
-    {
-		if(HAL_CAN_AddTxMessage(hcan, &tx_header, data, (uint32_t*)CAN_TX_MAILBOX1) != HAL_OK) 
-        {
-			HAL_CAN_AddTxMessage(hcan, &tx_header, data, (uint32_t*)CAN_TX_MAILBOX2);
-        }
-    }
-    return 0;
+	CAN_TxHeaderTypeDef tx_header = {0};
+    uint32_t mailbox;
+    tx_header.StdId = id;
+    tx_header.IDE = CAN_ID_STD;
+    tx_header.RTR = CAN_RTR_DATA;
+    tx_header.DLC = len;
+    /* HAL 选择可用邮箱并写回其掩码，最后一个参数必须指向可写内存。 */
+    (void)HAL_CAN_AddTxMessage(hcan, &tx_header, data, &mailbox);
 }
 
 /**
@@ -62,6 +55,7 @@ void DJ_motor_fbdata(motor_measure_DJ_t *motor , uint8_t *rx_data)
     motor->speed_rpm = (int16_t)((rx_data)[2] << 8 | (rx_data)[3]);
     motor->given_current = (int16_t)((rx_data)[4] << 8 | (rx_data)[5]);
     motor->temperate = (rx_data)[6];
+    motor->updated_ms = HAL_GetTick();
 }
 
 /**
@@ -76,7 +70,7 @@ void DJ_motor_fbdata(motor_measure_DJ_t *motor , uint8_t *rx_data)
   */
 void DJ_124_ctrl(CAN_HandleTypeDef* hcan , uint16_t motor_id , int16_t motor1 , int16_t motor2 , int16_t motor3 , int16_t motor4)
 {
-    static uint8_t tx_data[8];
+    uint8_t tx_data[8];
 
     tx_data[0] = motor1 >> 8;
     tx_data[1] = motor1;
@@ -118,7 +112,7 @@ void DJ_124_ctrl(CAN_HandleTypeDef* hcan , uint16_t motor_id , int16_t motor1 , 
      motor_I[i] = PID_Calc(&pid_vel[i] , motor_measure[i].speed_rpm , motor_ctrl_vel[i] , 0);
    }
 
-   chassis_power_control(motor_I);
+   if (motor_id == Chassis_CtrlID) chassis_power_control(motor_I);
    
    DJ_124_ctrl(hcan , motor_id , motor_I[0] , motor_I[1] , motor_I[2] , motor_I[3]);
  }

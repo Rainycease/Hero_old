@@ -1,0 +1,24 @@
+name: Chassis controller checks
+on:
+  push:
+    branches: [chassis-wheel-relation]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run C99 controller tests
+        run: |
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -ILibrary/Inc tests/test_wheel_relation.c -lm -o /tmp/wheel_test
+          /tmp/wheel_test
+      - name: Install ARM cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Build STM32F407 firmware
+        run: make -j2

@@ -50,6 +50,7 @@ typedef struct
     uint8_t temperate;
     int16_t last_ecd;
     int16_t last_speed;
+    volatile uint32_t updated_ms; /* 最近一帧有效 CAN 反馈 */
 }motor_measure_DJ_t;
 
 /**

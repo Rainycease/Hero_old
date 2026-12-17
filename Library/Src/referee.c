@@ -1,6 +1,14 @@
 #include "referee.h"
 
 data_referee_t data_referee = {0};
+static volatile uint32_t last_buffer_ms;
+
+uint8_t referee_buffer_online(void)
+{
+    uint32_t stamp = last_buffer_ms;
+    return stamp != 0U && HAL_GetTick() - stamp <= 500U;
+}
+
 uint8_t usart6_buf[2][USART6_RX_BUF_LENGHT];
 fifo_s_t uart_referee_fifo;
 uint8_t uart_referee_fifo_buf[UART_REFEREE_FIFO_BUF_LENGTH];
@@ -144,6 +152,7 @@ void referee_read_data(uint8_t *frame)
             break;
         case 0x0202:
             memcpy(&data_referee.PowerHeatData , frame + index , sizeof(ext_power_heat_data_t));
+            last_buffer_ms = HAL_GetTick();
             break;
         case 0x0203:
             memcpy(&data_referee.GameRobotPos , frame + index , sizeof(ext_game_robot_pos_t));

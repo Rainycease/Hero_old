@@ -2,10 +2,11 @@
 #include "Data.h"
 #include "motor.h"
 #include "Gimbal.h"
-#include "Chassis.h"
+
 
 
 RC_ctrl_t rc_ctrl = {0};
+static volatile uint32_t last_rc_ms;
 data_rc_t data_rc = {0};
 
 extern DMA_HandleTypeDef hdma_usart3_rx;
@@ -87,6 +88,7 @@ static void sbus_to_rc(volatile const uint8_t *sbus_buf, RC_ctrl_t *rc_ctrl)
     rc_ctrl->rc.ch[2] -= RC_CH_VALUE_OFFSET;
     rc_ctrl->rc.ch[3] -= RC_CH_VALUE_OFFSET;
     rc_ctrl->rc.ch[4] -= RC_CH_VALUE_OFFSET;
+    last_rc_ms = HAL_GetTick();
 }
 
 void rc_read_data(data_rc_t *data_rc)
@@ -144,6 +146,10 @@ void rc_read_data(data_rc_t *data_rc)
 
         default: break;
     }
+    uint32_t stamp = last_rc_ms;
+    if (stamp == 0U || HAL_GetTick() - stamp > 100U || data_rc->RC_ctrl->rc.s[0] == 0)
+        data_rc->status_chassis = 0;
+
     switch (data_rc->RC_ctrl->rc.s[1])
     {
         case 2: data_rc->status_ammo = 0; break;
