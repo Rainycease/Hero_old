@@ -1,7 +1,7 @@
 name: Chassis controller checks
 on:
   push:
-    branches: [chassis-wheel-relation]
+    branches: [chassis-wheel-relation, chassis-relation-projection]
 permissions:
   contents: read
 jobs:
