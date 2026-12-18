@@ -4,11 +4,16 @@
 #include "remote_control.h"
 #include "chassis_power_control.h"
 #include "wheel_relation.h"
+#include "referee.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
 extern data_rc_t data_rc;
 extern data_motor_t data_motor;
+extern data_referee_t data_referee;
+
+ChassisTelemetry chassis_telemetry;
+static ChassisController controller;
 
 static float rc_axis(int16_t value)
 {
@@ -30,18 +35,35 @@ static int feedback_ready(void)
     return fresh(&data_motor.Yaw_motor_measure[0]);
 }
 
+/* 跟随与小陀螺只负责生成输入，控制器看不到档位。 */
+static ChassisRequest motion_request(unsigned mode, int ecd, float dt)
+{
+    static float x, y;
+    if (mode == 0) {
+        x = y = 0.0f;
+        return (ChassisRequest){0};
+    }
+    const float step = CHASSIS_XY_SLEW * dt;
+    x += wr_clamp(rc_axis(data_rc.speed_x) - x, -step, step);
+    y += wr_clamp(rc_axis(data_rc.speed_y) - y, -step, step);
+
+    int heading = wr_heading(CHASSIS_ECD_ZERO, ecd);
+    float yaw = CHASSIS_SPIN;
+    if (mode == 1) {
+        float turn = wr_clamp(CHASSIS_FOLLOW_KP * heading,
+                              -CHASSIS_FOLLOW_MAX, CHASSIS_FOLLOW_MAX);
+        if (fabsf((float)heading) <= CHASSIS_FOLLOW_DEAD_ECD) turn = 0.0f;
+        yaw = turn + CHASSIS_FOLLOW_FF * rc_axis(data_rc.speed_yaw);
+    }
+    return wr_request(x, y, yaw, heading);
+}
+
 void Chassis_Task(void const *argument)
 {
     (void)argument;
-    pid_type_def follow;
-    /* 原跟随积分上限为 0。直接将 ECD 偏差映射至无量纲旋转系数。 */
-    PID_init(&follow, CHASSIS_FOLLOW_KP, 0, 0, 0, CHASSIS_FOLLOW_MAX);
-    float x = 0.0f, y = 0.0f;
-    unsigned last_mode = 0;
     const TickType_t period = pdMS_TO_TICKS(5);
     TickType_t wake = xTaskGetTickCount();
     TickType_t last = wake - period;
-    Chassis_PowerReset();
 
     for (;;) {
         TickType_t now = xTaskGetTickCount();
@@ -54,26 +76,22 @@ void Chassis_Task(void const *argument)
             mode = 0;
             wake = now;
         }
-        if ((mode != 1 && mode != 2) || !feedback_ready() || ecd >= 8192) {
+        if ((mode != 1 && mode != 2) || !feedback_ready() || ecd >= 8192)
             mode = 0;
-            x = y = 0.0f;
-            Chassis_PowerReset();
-        } else {
-            if (mode != last_mode) Chassis_RelationReset();
-            const float step = CHASSIS_XY_SLEW * dt;
-            x += wr_clamp(rc_axis(data_rc.speed_x) - x, -step, step);
-            y += wr_clamp(rc_axis(data_rc.speed_y) - y, -step, step);
 
-            float yaw = CHASSIS_SPIN;
-            if (mode == 1) {
-                float turn = PID_Calc(&follow, (float)ecd, CHASSIS_ECD_ZERO, 8192);
-                if (fabsf(follow.error) <= CHASSIS_FOLLOW_DEAD_ECD) turn = 0.0f;
-                yaw = turn + CHASSIS_FOLLOW_FF * rc_axis(data_rc.speed_yaw);
-            }
-            Chassis_PowerStep(x, y, yaw, CHASSIS_ECD_ZERO, ecd, dt, cmd);
+        ChassisRequest request = motion_request(mode, ecd, dt);
+        if (mode == 0) {
+            controller = (ChassisController){0};
+        } else {
+            ChassisFeedback fb;
+            for (int i = 0; i < 4; ++i)
+                fb.rpm[i] = data_motor.Chassis_motor_measure[i].speed_rpm;
+            fb.energy_j = data_referee.PowerHeatData.buffer_energy;
+            fb.buffer_online = referee_buffer_online();
+            Chassis_Control(&controller, &chassis_defaults, request, &fb, dt, cmd);
         }
-        last_mode = mode;
-        /* 包括停机在内，每周期只发一帧 0x200，不再经过四个速度 PID。 */
+        chassis_telemetry = controller.telemetry;
+        /* 包括停机在内，每周期只发一帧 0x200。 */
         DJ_124_ctrl(&hcan1, Chassis_CtrlID, cmd[0], cmd[1], cmd[2], cmd[3]);
         vTaskDelayUntil(&wake, period);
     }

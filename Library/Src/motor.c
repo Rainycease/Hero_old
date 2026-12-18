@@ -1,4 +1,5 @@
 #include "motor.h"
+#include "chassis_allocation.h"
 
 data_motor_t data_motor;
 /*float转换至uint*/
@@ -84,6 +85,21 @@ void DJ_124_ctrl(CAN_HandleTypeDef* hcan , uint16_t motor_id , int16_t motor1 , 
     canx_send_data(hcan, motor_id, tx_data, 0x08);
 }
 
+
+/* 旧速度接口仍可单独限流，不触碰底盘控制器状态。 */
+void chassis_power_control(int16_t motor_I[4])
+{
+    const float zero[4] = {0};
+    float rpm[4], cmd[4];
+    for (int i = 0; i < 4; ++i) {
+        rpm[i] = data_motor.Chassis_motor_measure[i].speed_rpm;
+        cmd[i] = motor_I[i];
+        motor_I[i] = 0;
+    }
+    float budget = chassis_telemetry.budget_w;
+    if (wr_cost(rpm, motor_I) < budget)
+        wr_fit(zero, cmd, 1.0f, budget, rpm, motor_I);
+}
 
 /**
   * @brief 3508/2006/6020速度环

@@ -1,82 +1,124 @@
 #include "chassis_power_control.h"
-#include "wheel_relation.h"
-#include "motor.h"
-#include "referee.h"
+#include "chassis_allocation.h"
 
-extern data_motor_t data_motor;
-extern data_referee_t data_referee;
-
-ChassisTelemetry chassis_telemetry;
-static WheelPI wheel;
-static BufferPI buffer;
-
-/* Untuned examples. Current is in DJ units. */
-static const WheelConfig k = {
-    .kp = 1.5f, .ki = 2.0f, .decay = 4.0f,
+/* 仅作调试初值。时间用秒，电流用 DJ 指令单位，转速用电机轴 rpm。 */
+const ChassisConfig chassis_defaults = {
+    .kp = 1.5f, .ki = 2.0f, .kaw = 4.0f,
     .i_rel = 4500.0f, .i_integral = 1200.0f,
-    .reverse_rpm = 30.0f, .k_brake = 1.5f, .i_brake = 5000.0f
-};
-static const BufferConfig g = {
-    .target_j = 30.0f, .kp = 1.2f, .ki = 0.5f, .max_cut_w = 20.0f
+    .limit_w = 40.0f, .target_j = 30.0f, .max_cut_w = 20.0f,
+    .energy_kp = 1.2f, .energy_ki = 0.5f
 };
 
-void Chassis_RelationReset(void)
+static void Relation_PI(ChassisController *s, const ChassisConfig *k,
+                        const float error[4], const float q[4], float correction[4])
 {
-    wheel = (WheelPI){0};
-}
-
-void Chassis_PowerReset(void)
-{
-    Chassis_RelationReset();
-    buffer = (BufferPI){0};
-    chassis_telemetry = (ChassisTelemetry){0};
-}
-
-void Chassis_PowerStep(float x, float y, float yaw, int zero_ecd, int yaw_ecd,
-                       float dt_s, int16_t motor_I[4])
-{
-    float mix[4], rpm[4], out[4];
-    float throttle = wr_mix(x, y, yaw, zero_ecd, yaw_ecd, mix);
+    /* 旧补偿只保留与新方向相容的部分，转向越大，记忆越弱。 */
+    float keep = wr_clamp(wr_dot(s->prev_q, q), 0.0f, 1.0f);
+    wr_perp(s->z, q);
     for (int i = 0; i < 4; ++i) {
-        rpm[i] = (float)data_motor.Chassis_motor_measure[i].speed_rpm;
-        motor_I[i] = 0;
+        s->z[i] *= keep;
+        s->prev_q[i] = q[i];
+        correction[i] = k->kp * error[i] + s->z[i];
     }
-    const float limit_w = 40.0f;
-    float joules = (float)data_referee.PowerHeatData.buffer_energy;
-    if (!(dt_s > 0.0f && dt_s <= 0.05f)) {
-        Chassis_PowerReset();
+    wr_perp(correction, q);
+}
+
+/* 每周期只使用一次最近的裁判数据。掉线时冻结积分，采用保守预算。 */
+static float Energy_PI(ChassisController *s, const ChassisConfig *k,
+                       const ChassisFeedback *fb, float dt, int driving)
+{
+    float max_cut = fminf(k->limit_w, k->max_cut_w);
+    if (!fb->buffer_online || !isfinite(fb->energy_j) || fb->energy_j < 0.0f)
+        return k->limit_w - max_cut;
+
+    float err = k->target_j - fb->energy_j;
+    float p = k->energy_kp * err;
+    float dz = k->energy_ki * dt * err;
+    if (dz > 0.0f && (!driving || p + s->cut_i >= max_cut)) dz = 0.0f;
+    s->cut_i = wr_clamp(s->cut_i + dz, 0.0f, max_cut);
+    return k->limit_w - wr_clamp(p + s->cut_i, 0.0f, max_cut);
+}
+
+static int Allocate_Current(const float q[4], const float correction[4],
+                             const float rpm[4], float effort, float budget,
+                             float i_rel, int16_t output[4], ChassisTelemetry *t)
+{
+    const float zero[4] = {0};
+    float base[4];
+    float idle = wr_cost(rpm, output);  /* 入口已清零 */
+    t->power_goal_w = fminf(budget, idle + effort * (budget - idle));
+    if (idle >= budget) return 0;
+
+    /* 先保证轮速关系，再用剩余预算沿 q 推进。两步共用同一组约束。 */
+    float n = sqrtf(wr_dot(correction, correction));
+    if (!isfinite(n)) return 0;
+    float hi = n > i_rel ? i_rel / n : 1.0f;
+    t->correction_scale = wr_fit(zero, correction, hi, t->power_goal_w, rpm, output);
+    for (int i = 0; i < 4; ++i) base[i] = t->correction_scale * correction[i];
+
+    /* q 为单位向量，四轮合成电流长度最多为 sqrt(4) * 单轮上限。 */
+    wr_fit(base, q, 2.0f * WR_CURRENT_MAX, t->power_goal_w, rpm, output);
+    return 1;
+}
+
+static void Update_Integral(ChassisController *s, const ChassisConfig *k,
+                            const float error[4], const float correction[4],
+                            const int16_t output[4], const float q[4], float dt)
+{
+    float applied[4], missing[4];
+    for (int i = 0; i < 4; ++i) applied[i] = output[i];
+    s->telemetry.drive_cmd = wr_dot(applied, q);
+    wr_perp(applied, q);  /* 从最终整数指令中扣除推进量 */
+    for (int i = 0; i < 4; ++i) {
+        missing[i] = correction[i] - applied[i];
+        s->z[i] += dt * k->ki * error[i];
+    }
+
+    /* 四轮取整误差的长度小于 sqrt(4)。超出它才需要回算。
+       只撤回加深饱和的积分，避免 P 单独超限时反向充满积分。 */
+    float lost2 = wr_dot(missing, missing);
+    if (lost2 > 4.0f) {
+        float aligned = wr_dot(s->z, missing) / lost2;
+        float gain = wr_clamp(aligned, 0.0f, dt * k->kaw);
+        for (int i = 0; i < 4; ++i) s->z[i] -= gain * missing[i];
+    }
+    wr_perp(s->z, q);
+    wr_cap(s->z, k->i_integral);
+}
+
+void Chassis_Control(ChassisController *s, const ChassisConfig *k,
+                     ChassisRequest request, const ChassisFeedback *fb,
+                     float dt, int16_t output[4])
+{
+    float q[4], error[4], correction[4];
+    for (int i = 0; i < 4; ++i) output[i] = 0;
+    if (!(dt > 0.0f && dt <= 0.05f) || !isfinite(wr_dot(fb->rpm, fb->rpm)) ||
+        !(request.effort >= 0.0f && request.effort <= 1.0f) ||
+        !isfinite(k->limit_w) || k->limit_w <= 0.0f) {
+        *s = (ChassisController){0};
         return;
     }
-    float budget;
-    if (referee_buffer_online()) {
-        budget = wr_buffer(&buffer, &g, limit_w, joules, dt_s, throttle > 0.0f);
-    } else {
-        /* 缺少有效的 0x0202 时按保守预算运行，不对陈旧数据积分。 */
-        budget = buffer.cap_w = limit_w - g.max_cut_w;
-    }
-    wr_step(&wheel, &k, mix, rpm, throttle, budget, dt_s, 1, out);
-    for (int i = 0; i < 4; ++i) motor_I[i] = (int16_t)out[i];
-    chassis_telemetry = (ChassisTelemetry){
-        .relation_error_rpm = wheel.error_norm,
-        .integral_norm = sqrtf(wr_dot(wheel.iz, wheel.iz)),
-        .budget_w = budget,
-        .model_w = wr_watts(rpm, out),
-        .energy_j = joules,
-        .drive_cmd = wheel.drive,
-        .correction_scale = wheel.scale,
-        .power_goal_w = wheel.goal_w
-    };
-}
 
-/* 保留通用 DJ_124_ctrl_vel 的限功率兼容入口。仅缩放一次，不更新 PI。 */
-void chassis_power_control(int16_t motor_I[4])
-{
-    float rpm[4], cmd[4], zero[4] = {0};
-    for (int i = 0; i < 4; ++i) {
-        rpm[i] = data_motor.Chassis_motor_measure[i].speed_rpm;
-        cmd[i] = motor_I[i];
+    ChassisTelemetry *t = &s->telemetry;
+    *t = (ChassisTelemetry){0};
+    t->energy_j = isfinite(fb->energy_j) ? fb->energy_j : 0.0f;
+    int active = request.effort > 0.0f && Calculate_Direction(request, q);
+    if (active) {
+        Calculate_Relation_Error(q, fb->rpm, error);
+        Relation_PI(s, k, error, q, correction);
+        t->relation_error_rpm = sqrtf(wr_dot(error, error));
     }
-    float cap = buffer.cap_w;
-    float scale = wr_watts(rpm, zero) <= cap ? wr_fit(zero, cmd, 1.0f, cap, rpm) : 0.0f;
-    for (int i = 0; i < 4; ++i) motor_I[i] = (int16_t)wr_cmd(cmd[i] * scale);
+
+    t->budget_w = Energy_PI(s, k, fb, dt, active);
+    if (active && Allocate_Current(q, correction, fb->rpm, request.effort,
+                                   t->budget_w, k->i_rel, output, t)) {
+        Update_Integral(s, k, error, correction, output, q, dt);
+    } else {
+        /* 回中或零电流已耗尽预算。只清关系状态，保留能量环的历史。 */
+        for (int i = 0; i < 4; ++i) s->z[i] = s->prev_q[i] = 0.0f;
+    }
+
+    t->integral_norm = sqrtf(wr_dot(s->z, s->z));
+    t->model_w = wr_watts(fb->rpm, output);
+    t->allocation_w = wr_cost(fb->rpm, output);
 }

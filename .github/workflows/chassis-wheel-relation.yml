@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - name: Build and run C99 controller tests
         run: |
-          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -ILibrary/Inc tests/test_wheel_relation.c -lm -o /tmp/wheel_test
+          cc -std=c99 -O2 -Wall -Wextra -Werror -pedantic -ILibrary/Inc tests/test_wheel_relation.c Library/Src/chassis_power_control.c -lm -o /tmp/wheel_test
           /tmp/wheel_test
       - name: Install ARM cross compiler
         run: |
